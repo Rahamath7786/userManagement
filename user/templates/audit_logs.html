@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% block title %}Audit Logs{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-header">
+    <h1><i class="fa fa-list-check text-primary"></i> Audit Logs</h1>
+    <div class="page-header-actions">
+      <select class="form-control btn-sm" style="min-height:32px;padding:0 .6rem;font-size:.82rem;width:auto;" onchange="filterLogModule(this.value)">
+        <option value="">All Modules</option>
+        <option>Users</option><option>Roles</option><option>Projects</option>
+        <option>Permissions</option><option>Security</option><option>Tenants</option>
+      </select>
+      <button class="btn btn-outline-secondary btn-sm" onclick="exportLogs()"><i class="fa fa-download"></i> Export</button>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="grid grid-4 mb-4">
+    <div class="stat-card primary"><div class="stat-icon">📋</div><div class="stat-body"><div class="stat-label">Total Logs</div><div class="stat-value" id="logStatTotal">0</div></div></div>
+    <div class="stat-card danger"><div class="stat-icon">🔒</div><div class="stat-body"><div class="stat-label">Security Events</div><div class="stat-value" id="logStatSecurity">0</div></div></div>
+    <div class="stat-card info"><div class="stat-icon">👤</div><div class="stat-body"><div class="stat-label">Unique Users</div><div class="stat-value" id="logStatUsers">0</div></div></div>
+    <div class="stat-card warning"><div class="stat-icon">🕐</div><div class="stat-body"><div class="stat-label">Today</div><div class="stat-value" id="logStatToday">0</div></div></div>
+  </div>
+
+  <div class="card">
+    <div class="search-bar">
+      <i class="fa fa-magnifying-glass text-muted" style="font-size:13px"></i>
+      <input type="text" placeholder="Search logs by user, action, module..." oninput="searchLogs(this.value)">
+    </div>
+    <div class="table-wrapper">
+      <table class="table table-hover">
+        <thead><tr>
+          <th onclick="sortLogs('log_id')" style="cursor:pointer">Log ID <i class="fa fa-sort text-muted" style="font-size:.7rem"></i></th>
+          <th onclick="sortLogs('user')" style="cursor:pointer">User <i class="fa fa-sort text-muted" style="font-size:.7rem"></i></th>
+          <th>Action</th>
+          <th onclick="sortLogs('module')" style="cursor:pointer">Module <i class="fa fa-sort text-muted" style="font-size:.7rem"></i></th>
+          <th onclick="sortLogs('timestamp')" style="cursor:pointer">Timestamp <i class="fa fa-sort text-muted" style="font-size:.7rem"></i></th>
+          <th>IP Address</th>
+        </tr></thead>
+        <tbody id="auditTbody"></tbody>
+      </table>
+    </div>
+    <div class="table-pagination">
+      <span id="auditPagInfo">Showing 0 logs</span>
+      <ul class="pagination" id="auditPagination"></ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const MODULE_BADGE={'Users':'badge-info','Roles':'badge-purple','Projects':'badge-success','Permissions':'badge-warning','Security':'badge-danger','Tenants':'badge-info'};
+
+let logs=[
+  {log_id:1001,user:'Arjun Reddy', action:'User created: Ravi Naidu',       module:'Users',      timestamp:'2026-04-18 09:12:44',ip:'192.168.1.10'},
+  {log_id:1002,user:'Priya Mehta', action:'Role assigned: Manager',         module:'Roles',      timestamp:'2026-04-17 14:05:30',ip:'10.0.0.45'},
+  {log_id:1003,user:'Sai Kumar',   action:'Permission updated: user.read',  module:'Permissions',timestamp:'2026-04-17 11:33:12',ip:'172.16.0.22'},
+  {log_id:1004,user:'Arjun Reddy', action:'Project created: Kurnool Solar', module:'Projects',   timestamp:'2026-04-16 16:00:00',ip:'192.168.1.10'},
+  {log_id:1005,user:'Divya Varma', action:'Account locked (5 failed)',       module:'Security',   timestamp:'2026-04-15 08:22:09',ip:'10.0.0.99'},
+  {log_id:1006,user:'Ravi Naidu',  action:'Login successful',               module:'Security',   timestamp:'2026-04-18 10:05:33',ip:'192.168.2.5'},
+  {log_id:1007,user:'Kavya Sharma',action:'Role created: Analyst',          module:'Roles',      timestamp:'2026-04-18 11:15:00',ip:'10.0.1.15'},
+  {log_id:1008,user:'Arjun Reddy', action:'Tenant status changed: Inactive',module:'Tenants',    timestamp:'2026-04-18 12:30:00',ip:'192.168.1.10'},
+  {log_id:1009,user:'Priya Mehta', action:'User edited: Sai Kumar',         module:'Users',      timestamp:'2026-04-17 09:45:22',ip:'10.0.0.45'},
+  {log_id:1010,user:'Sai Kumar',   action:'Project assigned to user',       module:'Projects',   timestamp:'2026-04-17 10:20:00',ip:'172.16.0.22'},
+  {log_id:1011,user:'Ravi Naidu',  action:'Permission assigned to Admin',   module:'Permissions',timestamp:'2026-04-16 14:10:00',ip:'192.168.2.5'},
+  {log_id:1012,user:'Arjun Reddy', action:'User deleted: Old User',         module:'Users',      timestamp:'2026-04-15 17:05:00',ip:'192.168.1.10'},
+];
+
+let logQ='', logModule='', logSortKey='timestamp', logSortDir=-1;
+const PAGE_SIZE=8; let logPage=1;
+const TODAY='2026-04-18';
+
+function renderLogs(){
+  let filtered=logs.filter(l=>{
+    const q=logQ.toLowerCase();
+    return(!q||(l.user.toLowerCase().includes(q)||l.action.toLowerCase().includes(q)||l.ip.includes(q)))
+      &&(!logModule||l.module===logModule);
+  });
+  filtered.sort((a,b)=>{
+    let av=a[logSortKey], bv=b[logSortKey];
+    if(typeof av==='string') return logSortDir*(av.localeCompare(bv));
+    return logSortDir*(av-bv);
+  });
+  const total=filtered.length, totalPages=Math.max(1,Math.ceil(total/PAGE_SIZE));
+  if(logPage>totalPages)logPage=1;
+  const start=(logPage-1)*PAGE_SIZE, paged=filtered.slice(start,start+PAGE_SIZE);
+  const tbody=document.getElementById('auditTbody');
+  tbody.innerHTML=paged.length?paged.map(l=>`
+  <tr>
+    <td><code style="font-size:.78rem">#${l.log_id}</code></td>
+    <td><div class="user-cell" style="gap:6px;">
+      <div class="avatar avatar-sm avatar-primary" style="font-size:10px;">${l.user.split(' ').map(w=>w[0]).join('').slice(0,2)}</div>
+      <span style="font-size:.85rem">${l.user}</span>
+    </div></td>
+    <td style="font-size:.85rem;max-width:280px">${l.action}</td>
+    <td><span class="badge ${MODULE_BADGE[l.module]||'badge-light'}">${l.module}</span></td>
+    <td><span class="text-muted fs-xs">${l.timestamp}</span></td>
+    <td><code style="font-size:.78rem;color:var(--text-secondary)">${l.ip}</code></td>
+  </tr>`).join(''):'<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted)">No logs found</td></tr>';
+  document.getElementById('auditPagInfo').textContent=`Showing ${total?Math.min(start+1,total):0}–${Math.min(start+PAGE_SIZE,total)} of ${total} logs`;
+  renderAuditPag(totalPages);
+  updateLogStats(filtered);
+}
+
+function renderAuditPag(totalPages){
+  const ul=document.getElementById('auditPagination');
+  if(totalPages<=1){ul.innerHTML='';return;}
+  let html='';
+  if(logPage>1) html+=`<li><button class="page-link" onclick="logGoPage(${logPage-1})"><i class="fa fa-chevron-left"></i></button></li>`;
+  for(let i=Math.max(1,logPage-2);i<=Math.min(totalPages,logPage+2);i++)
+    html+=`<li><button class="page-link${i===logPage?' active':''}" onclick="logGoPage(${i})">${i}</button></li>`;
+  if(logPage<totalPages) html+=`<li><button class="page-link" onclick="logGoPage(${logPage+1})"><i class="fa fa-chevron-right"></i></button></li>`;
+  ul.innerHTML=html;
+}
+function logGoPage(p){logPage=p;renderLogs();}
+
+function updateLogStats(filtered){
+  document.getElementById('logStatTotal').textContent=logs.length;
+  document.getElementById('logStatSecurity').textContent=logs.filter(l=>l.module==='Security').length;
+  document.getElementById('logStatUsers').textContent=[...new Set(logs.map(l=>l.user))].length;
+  document.getElementById('logStatToday').textContent=logs.filter(l=>l.timestamp.startsWith(TODAY)).length;
+}
+
+function searchLogs(v){logQ=v;logPage=1;renderLogs();}
+function filterLogModule(v){logModule=v;logPage=1;renderLogs();}
+function sortLogs(key){
+  if(logSortKey===key) logSortDir*=-1; else{logSortKey=key;logSortDir=-1;}
+  renderLogs();
+}
+
+function exportLogs(){
+  const rows=[['Log ID','User','Action','Module','Timestamp','IP Address']];
+  logs.forEach(l=>rows.push([l.log_id,l.user,`"${l.action}"`,l.module,l.timestamp,l.ip]));
+  const csv=rows.map(r=>r.join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download='audit_logs.csv';a.click();
+  showToast('success','Export','audit_logs.csv downloaded');
+}
+
+renderLogs();
+</script>
+{% endblock %}

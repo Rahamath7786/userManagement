@@ -1,0 +1,308 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Login History{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-header">
+    <h1><i class="fa fa-right-to-bracket text-primary"></i> Login History</h1>
+    <div class="page-header-actions">
+      <select class="form-control" style="min-height:32px;padding:0 .6rem;font-size:.82rem;width:auto;" onchange="filterLoginStatus(this.value)">
+        <option value="">All Status</option>
+        <option value="Success">Success</option>
+        <option value="Failed">Failed</option>
+      </select>
+      <button class="btn btn-outline-secondary btn-sm" onclick="exportLoginHistory()"><i class="fa fa-download"></i> Export</button>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="grid grid-4 mb-4">
+    <div class="stat-card primary"><div class="stat-icon">🔑</div><div class="stat-body"><div class="stat-label">Total Logins</div><div class="stat-value" id="lhTotal">0</div></div></div>
+    <div class="stat-card success"><div class="stat-icon">✅</div><div class="stat-body"><div class="stat-label">Successful</div><div class="stat-value" id="lhSuccess">0</div></div></div>
+    <div class="stat-card danger"><div class="stat-icon">❌</div><div class="stat-body"><div class="stat-label">Failed</div><div class="stat-value" id="lhFailed">0</div></div></div>
+    <div class="stat-card warning"><div class="stat-icon">👤</div><div class="stat-body"><div class="stat-label">Unique Users</div><div class="stat-value" id="lhUsers">0</div></div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header" style="justify-content: space-between; display:flex; align-items:center;">
+        <!-- Search -->
+        <div class="search-bar" style="margin-bottom:0; width:300px;">
+            <i class="fa fa-magnifying-glass text-muted" style="font-size:13px"></i>
+            <input type="text" placeholder="Search by user or IP..." oninput="searchLoginHistory(this.value)">
+        </div>
+        
+        <!-- Page Size Selector -->
+        <div style="display:flex; align-items:center; gap:5px; font-size:.85rem; color:var(--text-muted);">
+            Show 
+            <select id="pageSizeSelect" class="form-control" style="width:auto; padding:2px 5px; height:28px;" onchange="changePageSize(this.value)">
+                <option value="10" selected>10</option>
+                <option value="20">20</option>
+                <option value="30">30</option>
+                <option value="1000">All</option>
+            </select>
+            entries
+        </div>
+    </div>
+
+    <div class="table-wrapper">
+      <table class="table table-hover">
+        <thead><tr>
+          <th>ID</th>
+          <th onclick="sortLH('userName')" style="cursor:pointer">User <i class="fa fa-sort text-muted" style="font-size:.7rem"></i></th>
+          <th onclick="sortLH('Email')" style="cursor:pointer">Email <i class="fa fa-sort text-muted" style="font-size:.7rem"></i></th>
+          <th onclick="sortLH('loginTime')" style="cursor:pointer">Login Date & Time <i class="fa fa-sort text-muted" style="font-size:.7rem"></i></th>
+          <th>IP Address</th>
+          <th onclick="sortLH('status')" style="cursor:pointer">Status <i class="fa fa-sort text-muted" style="font-size:.7rem"></i></th>
+        </tr></thead>
+        <tbody id="loginTbody">
+          <tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted)">Loading history...</td></tr>
+        </tbody>
+      </table>
+    </div>
+    
+    <!-- Pagination Info & Controls -->
+    <div class="table-pagination" style="display:flex; justify-content:space-between; align-items:center;">
+        <span id="lhPagInfo">Showing 0 records</span>
+        <ul class="pagination" id="lhPagination"></ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/websocket_manager.js' %}"></script>
+<script>
+  let loginHistory = [];
+  let lhQ = '';
+  let lhStatus = '';
+  let lhSortKey = 'loginTime';
+  let lhSortDir = -1; // 1 for asc, -1 for desc
+  let pageSize = 10; // 🔥 DEFAULT 10
+  let lhPage = 1;
+
+  const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsHost = window.location.host;
+  const wsUrl = `${wsProtocol}//${wsHost}/ws/manage/`;
+
+  document.addEventListener('DOMContentLoaded', () => {
+    wsManager.connect(wsUrl);
+    
+    wsManager.on('connected', loadHistory);
+    
+    wsManager.on('login_history_update', (data) => {
+        console.log("New Login Event:", data);
+        addHistoryItem(data); 
+    });
+  });
+
+  async function loadHistory() {
+    try {
+      const data = await wsManager.request('listLoginHistory', { limit: 100 });
+      loginHistory = data; 
+      renderLoginHistory();
+    } catch (e) {
+      console.error("Failed to load history", e);
+      document.getElementById('loginTbody').innerHTML = '<tr><td colspan="6" class="text-center p-4 text-muted">Failed to load data.</td></tr>';
+    }
+  }
+
+  function addHistoryItem(newItem) {
+      loginHistory.unshift({
+          id: newItem.id || Date.now(), 
+          userId: newItem.userId,
+          userName: newItem.userName || "Unknown User", 
+          email: newItem.email || "Unknown",
+          loginTime: newItem.loginTime,
+          ipAddress: newItem.ipAddress,
+          status: newItem.status
+      });
+      renderLoginHistory();
+      showToast('info', 'Update', `New login: ${newItem.status}`);
+  }
+
+  function renderLoginHistory(){
+    // 1. Filter
+    let filtered = loginHistory.filter(l => {
+      const q = lhQ.toLowerCase();
+      const textMatch = (l.userName && l.userName.toLowerCase().includes(q)) || (l.ipAddress && l.ipAddress.includes(q)) ||  (l.email && l.email.toLowerCase().includes(q));
+      const statusMatch = !lhStatus || l.status === lhStatus;
+      return textMatch && statusMatch;
+    });
+
+    // 2. Sort
+    filtered.sort((a,b) => {
+      let av = a[lhSortKey];
+      let bv = b[lhSortKey];
+      if(av === undefined) av = ""; 
+      if(bv === undefined) bv = "";
+      
+      if (typeof av === 'string') return lhSortDir * (av.localeCompare(bv));
+      if (typeof av === 'string' && lhSortKey === 'loginTime') {
+         return lhSortDir * (new Date(av).getTime() - new Date(bv).getTime());
+      }
+      return lhSortDir * (av - bv);
+    });
+
+    // 3. Paginate
+    const total = filtered.length;
+    
+    // Handle "All" selection
+    let actualPageSize = pageSize >= 1000 ? total : pageSize;
+    
+    const totalPages = Math.max(1, Math.ceil(total/actualPageSize));
+    
+    // Adjust page if out of bounds
+    if(lhPage > totalPages) lhPage = 1;
+    if(lhPage < 1) lhPage = 1;
+    
+    const start = (lhPage-1) * actualPageSize;
+    const paged = filtered.slice(start, start + actualPageSize);
+
+    // 4. Draw Table
+    const tbody = document.getElementById('loginTbody');
+    
+    if (paged.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted)">No records found</td></tr>`;
+    } else {
+        tbody.innerHTML = paged.map((l, index) => {
+        const displayName = l.userName || "Unknown";
+        const displayEmail = l.email || "Unknown";
+        
+        // 🔥 LOGIC: Check if Unknown
+        const isUnknown = displayName === "Unknown" || displayEmail === "Unknown";
+        const textStyle = isUnknown ? "color: var(--danger); font-weight: 600;" : ""; // Apply red if unknown
+        
+        const initials = displayName.substring(0, 2).toUpperCase();
+        const avatarClass = l.status === 'Success' ? 'success' : 'danger';
+
+        // If unknown, don't show avatar, just text
+        const userCellHtml = isUnknown 
+          ? `<span style="font-size:.85rem; ${textStyle}"><i class="fa fa-question-circle"></i> ${displayName}</span>` 
+          : `<div class="user-cell" style="gap:6px;">
+               <div class="avatar avatar-sm avatar-${avatarClass}" style="font-size:10px;">${initials}</div>
+               <span style="font-size:.85rem">${displayName}</span>
+             </div>`;
+
+        return `
+        <tr>
+          <td>${start + index + 1}</td>
+          <td>${userCellHtml}</td>
+          
+          <!-- Email Column -->
+          <td>
+             <span style="font-size:.85rem; ${textStyle}">${displayEmail}</span>
+          </td>
+
+          <td><span class="text-muted fs-xs">${formatDate(l.loginTime)}</span></td>
+          <td><code style="font-size:.78rem;color:var(--text-secondary)">${l.ipAddress}</code></td>
+          <td>
+            ${l.status === 'Success'
+              ? '<span class="badge badge-success">Success</span>'
+              : '<span class="badge badge-danger">Failed</span>'}
+          </td>
+        </tr>`;
+        }).join('');
+    }
+
+    // Update Info Text
+    document.getElementById('lhPagInfo').textContent = `Showing ${total ? Math.min(start+1, total) : 0}–${Math.min(start+actualPageSize, total)} of ${total} records`;
+    
+    // Render Pagination Controls
+    renderLHPagination(totalPages);
+    
+    updateLHStats();
+  }
+
+  // 🔥 NEW: Render Full Pagination Controls
+  function renderLHPagination(totalPages) {
+      const ul = document.getElementById('lhPagination');
+      if (totalPages <= 1) {
+          ul.innerHTML = '';
+          return;
+      }
+
+      let html = '';
+
+      // First & Prev
+      html += `<li><button class="page-link" onclick="goToPage(1)" ${lhPage===1?'disabled':''}><i class="fa fa-angle-double-left"></i></button></li>`;
+      html += `<li><button class="page-link" onclick="goToPage(${lhPage-1})" ${lhPage===1?'disabled':''}><i class="fa fa-angle-left"></i></button></li>`;
+
+      // Logic to show limited page numbers (e.g., 1 ... 4 5 6 ... 10)
+      let startPage = Math.max(1, lhPage - 2);
+      let endPage = Math.min(totalPages, lhPage + 2);
+
+      if (startPage > 1) {
+          html += `<li><button class="page-link" onclick="goToPage(1)">1</button></li>`;
+          if (startPage > 2) html += `<li class="disabled"><span class="page-link">...</span></li>`;
+      }
+
+      for (let i = startPage; i <= endPage; i++) {
+          html += `<li><button class="page-link ${i===lhPage?'active':''}" onclick="goToPage(${i})">${i}</button></li>`;
+      }
+
+      if (endPage < totalPages) {
+          if (endPage < totalPages - 1) html += `<li class="disabled"><span class="page-link">...</span></li>`;
+          html += `<li><button class="page-link" onclick="goToPage(${totalPages})">${totalPages}</button></li>`;
+      }
+
+      // Next & Last
+      html += `<li><button class="page-link" onclick="goToPage(${lhPage+1})" ${lhPage===totalPages?'disabled':''}><i class="fa fa-angle-right"></i></button></li>`;
+      html += `<li><button class="page-link" onclick="goToPage(${totalPages})" ${lhPage===totalPages?'disabled':''}><i class="fa fa-angle-double-right"></i></button></li>`;
+
+      ul.innerHTML = html;
+  }
+
+  function goToPage(p) {
+      lhPage = p;
+      renderLoginHistory();
+  }
+
+  function changePageSize(val) {
+      pageSize = parseInt(val);
+      lhPage = 1; // Reset to page 1 when changing size
+      renderLoginHistory();
+  }
+
+  function updateLHStats(){
+    document.getElementById('lhTotal').textContent = loginHistory.length;
+    document.getElementById('lhSuccess').textContent = loginHistory.filter(l => l.status === 'Success').length;
+    document.getElementById('lhFailed').textContent = loginHistory.filter(l => l.status === 'Failed').length;
+    
+    // Unique based on userName (excluding unknowns usually makes more sense, or including them)
+    const uniqueUsers = new Set(loginHistory.map(l => l.userName).filter(Boolean));
+    document.getElementById('lhUsers').textContent = uniqueUsers.size;
+  }
+
+  function searchLoginHistory(v){ lhQ = v; lhPage = 1; renderLoginHistory(); }
+  function filterLoginStatus(v){ lhStatus = v; lhPage = 1; renderLoginHistory(); }
+  function sortLH(key){ 
+    if(lhSortKey === key) lhSortDir *= -1; 
+    else { lhSortKey = key; lhSortDir = -1; } 
+    renderLoginHistory(); 
+  }
+
+  function formatDate(isoString) {
+      if(!isoString) return '';
+      const d = new Date(isoString);
+      return d.toLocaleString();
+  }
+
+  function exportLoginHistory(){
+    const rows=[['ID','User','Email','Login Time','IP Address','Status']];
+    loginHistory.forEach(l => rows.push([
+        l.id || '-', 
+        l.userName || 'Unknown', 
+        l.email || 'Unknown',
+        l.loginTime, 
+        l.ipAddress, 
+        l.status
+    ]));
+    const csv = rows.map(r => r.join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+    a.download='login_history.csv';
+    a.click();
+    showToast('success','Export','login_history.csv downloaded');
+  }
+</script>
+{% endblock %}

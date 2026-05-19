@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="en" data-theme="teal">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}User Management Dashboard{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'styles.css' %}">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    .user-cell{display:flex;align-items:center;gap:8px;}
+    .action-btns{display:flex;gap:4px;}
+    .table-pagination{display:flex;align-items:center;justify-content:space-between;padding:.75rem 1rem;border-top:1px solid var(--border);font-size:.8rem;color:var(--text-muted);flex-wrap:wrap;gap:.5rem;}
+    .page-hidden{display:none !important;}
+    .toast-container{position:fixed;right:1.25rem;bottom:1.25rem;z-index:9999;display:flex;flex-direction:column;gap:.5rem;}
+    #userModal,#deleteModal{display:none;}
+    #userModal.show,#deleteModal.show{display:flex;}
+    .modal-backdrop-el{display:none;position:fixed;inset:0;z-index:1040;background:rgba(15,23,42,.6);backdrop-filter:blur(2px);}
+    .modal-backdrop-el.show{display:block;}
+  </style>
+</head>
+<body>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- GLOBAL DELETE CONFIRM MODAL -->
+<div class="modal-backdrop-el" id="deleteBackdrop" onclick="closeDeleteModal()"></div>
+<div class="modal" id="deleteModal">
+  <div class="modal-dialog" style="max-width:420px">
+    <div class="modal-header">
+      <span class="modal-title">⚠️ Confirm Action</span>
+      <button class="close" onclick="closeDeleteModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin:0;font-size:.9rem;" id="deleteModalMsg">Are you sure?</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-light btn-sm" onclick="closeDeleteModal()">Cancel</button>
+      <button class="btn btn-danger btn-sm" id="deleteConfirmBtn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- GLOBAL USER MODAL -->
+<div class="modal-backdrop-el" id="userBackdrop" onclick="closeUserModal()"></div>
+<div class="modal" id="userModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <span class="modal-title" id="userModalTitle">Add User</span>
+      <button class="close" onclick="closeUserModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Full Name</label>
+        <input type="text" class="form-control" id="uName" placeholder="Enter full name">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input type="email" class="form-control" id="uEmail" placeholder="user@example.com">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select class="form-control" id="uStatus">
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Role</label>
+          <select class="form-control" id="uRole">
+            <option>Admin</option><option>Manager</option><option>Viewer</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-light btn-sm" onclick="closeUserModal()">Cancel</button>
+      <button class="btn btn-primary btn-sm" onclick="saveUser()">Save User</button>
+    </div>
+  </div>
+</div>
+
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <img src="{% static 'img/Sustain.svg' %}" alt="UserMgmt" class="brand-logo"
+           style="height:80px;width:auto;object-fit:contain;display:block;">
+    </div>
+
+    <div class="sidebar-section">Main</div>
+    <ul class="sidebar-menu">
+      <li><a href="{% url 'tenants' %}" class="sidebar-link {% if request.resolver_match.url_name == 'tenants' %}active{% endif %}">
+        <i class="fa fa-building"></i> Tenants
+      </a></li>
+
+      <li><a href="{% url 'projects' %}" class="sidebar-link {% if request.resolver_match.url_name == 'projects' %}active{% endif %}">
+        <i class="fa fa-diagram-project"></i> Projects
+      </a></li>
+      
+      <li><a href="{% url 'users' %}" class="sidebar-link {% if request.resolver_match.url_name == 'users' %}active{% endif %}">
+        <i class="fa fa-users"></i> Users 
+      </a></li>
+      
+      <li><a href="{% url 'roles' %}" class="sidebar-link {% if request.resolver_match.url_name == 'roles' %}active{% endif %}">
+        <i class="fa fa-shield-alt"></i> Roles 
+      </a></li>
+          
+      <li><a href="{% url 'permissions' %}" class="sidebar-link {% if request.resolver_match.url_name == 'permissions' %}active{% endif %}">
+        <i class="fa fa-key"></i> Permissions
+      </a></li>
+
+      <li><a href="{% url 'UserRolePermissions' %}" class="sidebar-link {% if request.resolver_match.url_name == 'UserRolePermissions' %}active{% endif %}">
+        <i class="fa fa-key"></i> User Role Permissions
+      </a></li>
+    </ul>
+
+    <div class="sidebar-section">Logs</div>
+    <ul class="sidebar-menu">
+
+     <!-- <li><a href="{% url 'audit_logs' %}" class="sidebar-link {% if request.resolver_match.url_name == 'audit_logs' %}active{% endif %}">
+        <i class="fa fa-list-check"></i> Audit Logs
+      </a></li> -->
+      
+      <li><a href="{% url 'login_history' %}" class="sidebar-link {% if request.resolver_match.url_name == 'login_history' %}active{% endif %}">
+        <i class="fa fa-right-to-bracket"></i> Login History
+      </a></li>
+
+      <li><a href="{% url 'logout' %}" class="sidebar-link {% if request.resolver_match.url_name == 'Logout' %}active{% endif %}">
+        <i class="fa fa-right-to-bracket"></i> Logout
+      </a></li>
+      </ul>
+
+  </aside>
+
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column;">
+    <nav class="navbar">
+      <div class="navbar-brand">
+        <i class="fa fa-bolt" style="color:var(--primary)"></i>
+        User Management System
+      </div>
+      <div style="display:flex;align-items:center;gap:.75rem;">
+        <div class="theme-switcher" id="themeSwitcher">
+          <button class="theme-btn" onclick="toggleThemePanel(event)">
+            <div class="theme-dot" id="themeDot"></div>
+            <span>Theme</span>
+            <i class="fa fa-chevron-down" style="font-size:10px;opacity:.7"></i>
+          </button>
+          <div class="theme-panel" id="themePanel">
+            <div class="theme-panel-title">Choose Theme</div>
+            <div class="theme-options">
+              <div class="theme-option active" onclick="setTheme('teal',this)" data-theme="teal">
+                <div class="theme-swatch" style="background:#639922"></div><span>Green</span>
+              </div>
+              <div class="theme-option" onclick="setTheme('violet',this)" data-theme="violet">
+                <div class="theme-swatch" style="background:#185FA5"></div><span>Blue</span>
+              </div>
+              <div class="theme-option" onclick="setTheme('rose',this)" data-theme="rose">
+                <div class="theme-swatch" style="background:#534AB7"></div><span>Violet</span>
+              </div>
+              <div class="theme-option" onclick="setTheme('amber',this)" data-theme="amber">
+                <div class="theme-swatch" style="background:#1D9E75"></div><span>Teal</span>
+              </div>
+              <div class="theme-option" onclick="setTheme('emerald',this)" data-theme="emerald">
+                <div class="theme-swatch" style="background:#7F77DD"></div><span>Purple</span>
+              </div>
+              <div class="theme-option" onclick="setTheme('slate',this)" data-theme="slate">
+                <div class="theme-swatch" style="background:#378ADD"></div><span>Navy</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="avatar avatar-sm avatar-primary status-online" title="Arjun Reddy">AR</div>
+      </div>
+    </nav>
+
+    <main class="main-content">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="border-top px-4 py-3 d-flex align-items-center justify-content-center flex-wrap gap-2"
+        style="background:var(--surface);min-height:48px;">
+      <p class="fs-xs text-muted mb-0 text-center">
+        <i class="fa fa-copyright" style="font-size:10px;"></i>
+        {% now "Y" %}
+        <a href="https://stexperts.com/" target="_blank" rel="noopener noreferrer"
+           class="fw-semibold text-decoration-none" style="color:var(--primary);">
+          SustainTech Experts Pvt Ltd
+        </a> — All rights reserved.
+      </p>
+    </footer>
+  </div>
+</div>
+
+<script>
+/* ── THEME ── */
+function toggleThemePanel(e){e.stopPropagation();document.getElementById('themePanel').classList.toggle('open');}
+function setTheme(theme,el){
+  document.documentElement.setAttribute('data-theme',theme);
+  document.querySelectorAll('.theme-option').forEach(o=>o.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('themePanel').classList.remove('open');
+  try{localStorage.setItem('app-theme',theme);}catch(e){}
+  showToast('success','Theme Changed','Theme updated successfully');
+}
+document.addEventListener('click',function(e){
+  if(!document.getElementById('themeSwitcher').contains(e.target))
+    document.getElementById('themePanel').classList.remove('open');
+});
+try{
+  const saved=localStorage.getItem('app-theme');
+  if(saved){
+    document.documentElement.setAttribute('data-theme',saved);
+    const opt=document.querySelector(`.theme-option[data-theme="${saved}"]`);
+    if(opt){document.querySelectorAll('.theme-option').forEach(o=>o.classList.remove('active'));opt.classList.add('active');}
+  }
+}catch(e){}
+
+/* ── TOAST ── */
+const TOAST_ICONS={success:'✅',danger:'❌',warning:'⚠️',info:'ℹ️'};
+function showToast(type,title,msg){
+  const tc=document.getElementById('toastContainer');
+  const t=document.createElement('div');t.className='toast';
+  t.innerHTML=`<div class="toast-header"><span>${TOAST_ICONS[type]||'ℹ️'}</span><span style="flex:1">${title}</span><button class="close" style="width:22px;height:22px;font-size:.9rem;" onclick="this.closest('.toast').remove()">×</button></div><div class="toast-body">${msg}</div>`;
+  tc.appendChild(t);
+  setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),300);},3500);
+}
+
+/* ── FILTER TABLE ── */
+function filterTableGeneric(tbodyId,val){
+  const rows=document.querySelectorAll('#'+tbodyId+' tr');
+  const v=val.toLowerCase();
+  rows.forEach(r=>{r.style.display=r.textContent.toLowerCase().includes(v)?'':'none';});
+}
+
+/* ── PAGINATION HIGHLIGHT ── */
+document.addEventListener('click',function(e){
+  if(e.target.classList.contains('page-link')&&!e.target.querySelector('i')){
+    const ul=e.target.closest('ul');
+    if(ul) ul.querySelectorAll('.page-link').forEach(b=>b.classList.remove('active'));
+    e.target.classList.add('active');
+  }
+});
+
+/* ── DELETE MODAL ── */
+let deleteCallback=null;
+function confirmDelete(label,cb){
+  deleteCallback=cb||null;
+  document.getElementById('deleteModalMsg').textContent=`Are you sure you want to delete ${label}? This cannot be undone.`;
+  document.getElementById('deleteModal').classList.add('show');
+  document.getElementById('deleteBackdrop').classList.add('show');
+  document.getElementById('deleteConfirmBtn').onclick=function(){
+    closeDeleteModal();
+    if(deleteCallback) deleteCallback();
+    else showToast('success','Deleted',`${label} deleted`);
+  };
+}
+function closeDeleteModal(){
+  document.getElementById('deleteModal').classList.remove('show');
+  document.getElementById('deleteBackdrop').classList.remove('show');
+}
+
+/* ── USER MODAL (global, used by users.html) ── */
+function closeUserModal(){
+  document.getElementById('userModal').classList.remove('show');
+  document.getElementById('userBackdrop').classList.remove('show');
+}
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

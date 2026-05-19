@@ -1,0 +1,1144 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-header">
+    <h1><i class="fa fa-diagram-project text-primary"></i> Projects</h1>
+    <button class="btn btn-primary" onclick="openAddProject()"><i class="fa fa-plus"></i> Add Project</button>
+  </div>
+
+  <!-- Stats -->
+  <div class="grid grid-4 mb-4">
+    <div class="stat-card primary"><div class="stat-icon">🏗️</div><div class="stat-body"><div class="stat-label">Total Projects</div><div class="stat-value" id="statTotal">0</div></div></div>
+    <div class="stat-card success"><div class="stat-icon">🟢</div><div class="stat-body"><div class="stat-label">Active Projects</div><div class="stat-value" id="statActive">0</div></div></div>
+    <div class="stat-card warning"><div class="stat-icon">🟠</div><div class="stat-body"><div class="stat-label">Inactive Projects</div><div class="stat-value" id="statInactive">0</div></div></div>
+    <div class="stat-card danger"><div class="stat-icon">🗑️</div><div class="stat-body"><div class="stat-label">Deleted Projects</div><div class="stat-value" id="statDeleted">0</div></div></div>
+  </div>
+
+  <!-- Projects Table -->
+  <div class="card mb-3">
+    <div class="card-header">
+      <h3>All Projects</h3>
+      <div style="display:flex;gap:.5rem;align-items:center;">
+        <select class="form-control" style="min-height:32px;padding:0 .6rem;font-size:.82rem;width:auto;" onchange="filterProjectStatus(this.value)">
+          <option value="all">All Status</option>
+          <option value="active" selected>Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="deleted">Deleted</option>
+        </select>
+        <select class="form-control" style="min-height:32px;padding:0 .6rem;font-size:.82rem;width:auto;" onchange="filterProjectTenant(this.value)" id="tenantFilterSelect">
+          <option value="">All Tenants</option>
+        </select>
+      </div>
+    </div>
+    <div class="search-bar">
+      <i class="fa fa-magnifying-glass text-muted" style="font-size:13px"></i>
+      <input type="text" placeholder="Search projects..." oninput="searchProjects(this.value)">
+    </div>
+    <div class="table-wrapper">
+      <table class="table table-hover">
+        <thead><tr><th>S.No</th><th>Project Name</th><th>Tenant</th><th>Location</th><th>Capacity (MW)</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="projectTbody">
+          <tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted)">Connecting...</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-pagination">
+      <span id="projectPagInfo">Showing 0 projects</span>
+    </div>
+  </div>
+
+  <!-- User–Project Mapping -->
+  <div class="card">
+    <div class="card-header">
+      <h3>User–Project Mapping</h3>
+      <div style="display:flex;gap:.5rem;align-items:center;">
+        <select class="form-control" style="min-height:32px;padding:0 .6rem;font-size:.82rem;width:auto;" onchange="filterMappingUser(this.value)" id="mapUserFilter">
+          <option value="">All Users</option>
+        </select>
+        <select class="form-control" style="min-height:32px;padding:0 .6rem;font-size:.82rem;width:auto;" onchange="filterMappingProject(this.value)" id="mapProjectFilter">
+          <option value="">All Projects</option>
+        </select>
+        <select class="form-control" style="min-height:32px;padding:0 .6rem;font-size:.82rem;width:auto;" onchange="filterMappingRole(this.value)" id="mapRoleFilter">
+          <option value="">All Roles</option>
+        </select>
+        <select class="form-control" style="min-height:32px;padding:0 .6rem;font-size:.82rem;width:auto;" onchange="filterMappingStatus(this.value)" id="mapStatusFilter">
+          <option value="all">All Status</option>
+          <option value="active" selected>Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="deleted">Deleted</option>
+        </select>
+      </div>
+      <button class="btn btn-sm btn-outline-secondary" onclick="openAssignUser()" style="margin-left:auto;"><i class="fa fa-user-plus"></i> Assign User</button>
+    </div>
+    <div class="search-bar">
+      <i class="fa fa-magnifying-glass text-muted" style="font-size:13px"></i>
+      <input type="text" placeholder="Search mappings..." oninput="filterTableGeneric('mappingTbody',this.value)">
+    </div>
+    <div class="table-wrapper">
+      <table class="table table-hover">
+        <thead><tr><th>#</th><th>User</th><th>Project</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="mappingTbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Project Modal (Create/Edit) -->
+<div class="modal-backdrop-el" id="projectBackdrop" onclick="closeProjectModal()"></div>
+<div class="modal" id="projectModal" style="display:none;">
+  <div class="modal-dialog" style="max-width:500px;">
+    <div class="modal-header">
+      <span class="modal-title" id="projectModalTitle">Add Project</span>
+      <button class="close" onclick="closeProjectModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <!-- Custom Searchable Dropdown for Tenant -->
+      <div class="form-group" style="position:relative;">
+        <label class="form-label">Tenant <span style="color:var(--danger)">*</span></label>
+        <div id="tenantCombobox" style="position:relative;">
+            <input type="text" class="form-control" id="prjTenantInput" placeholder="Search tenant..." autocomplete="off">
+            <i class="fa fa-chevron-down" style="position:absolute; right:12px; top:10px; pointer-events:none; color:#888;"></i>
+            <div id="tenantComboboxList" class="dropdown-list" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:1000; background:white; border:1px solid #ccc; max-height:200px; overflow-y:auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                <!-- List items injected here -->
+            </div>
+        </div>
+        <!-- Hidden input to store actual tenant ID -->
+        <input type="hidden" id="prjTenant">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Project Name <span style="color:var(--danger)">*</span></label>
+        <input type="text" class="form-control" id="prjName" placeholder="Enter project name">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+        <div class="form-group">
+          <label class="form-label">Location</label>
+          <input type="text" class="form-control" id="prjLocation" placeholder="City, State">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Capacity (MW)</label>
+          <input type="number" class="form-control" id="prjCapacity" placeholder="0.00" step="0.01" min="0">
+        </div>
+      </div>
+      <div class="form-group">
+         <label class="form-label">Status</label>
+         <select class="form-control" id="prjStatus">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="deleted">Deleted</option>
+         </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-light btn-sm" onclick="closeProjectModal()">Cancel</button>
+      <button class="btn btn-primary btn-sm" onclick="saveProject()">Save Project</button>
+    </div>
+  </div>
+</div>
+
+<!-- Assign User Modal -->
+<div class="modal-backdrop-el" id="assignUserBackdrop" onclick="closeAssignUser()"></div>
+<div class="modal" id="assignUserModal" style="display:none;">
+  <div class="modal-dialog" style="max-width:500px;">
+    <div class="modal-header">
+      <span class="modal-title">Assign User to Project</span>
+      <button class="close" onclick="closeAssignUser()">×</button>
+    </div>
+    <div class="modal-body">
+      
+      <!-- SEARCHABLE DROPDOWN: Project -->
+      <div class="form-group" style="position:relative;">
+        <label class="form-label">Project <span style="color:var(--danger)">*</span></label>
+        <div style="position:relative;">
+            <input type="text" class="form-control" id="auProjectInput" placeholder="Search project..." autocomplete="off">
+            <i class="fa fa-chevron-down" style="position:absolute; right:12px; top:10px; pointer-events:none; color:#888;"></i>
+            <div id="auProjectList" class="dropdown-list" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:1000; background:white; border:1px solid #ccc; max-height:200px; overflow-y:auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1);"></div>
+        </div>
+        <input type="hidden" id="auProject">
+      </div>
+
+      <!-- SEARCHABLE DROPDOWN: User -->
+      <div class="form-group" style="position:relative;">
+        <label class="form-label">User <span style="color:var(--danger)">*</span></label>
+        <div style="position:relative;">
+            <input type="text" class="form-control" id="auUserInput" placeholder="Search user..." autocomplete="off">
+            <i class="fa fa-chevron-down" style="position:absolute; right:12px; top:10px; pointer-events:none; color:#888;"></i>
+            <div id="auUserList" class="dropdown-list" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:1000; background:white; border:1px solid #ccc; max-height:200px; overflow-y:auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1);"></div>
+        </div>
+        <input type="hidden" id="auUser">
+      </div>
+
+      <!-- 🔥 SEARCHABLE DROPDOWN: Role -->
+      <div class="form-group" style="position:relative;">
+        <label class="form-label">Role <span style="color:var(--danger)">*</span></label>
+        <div style="position:relative;">
+            <input type="text" class="form-control" id="auRoleInput" placeholder="Search role..." autocomplete="off">
+            <i class="fa fa-chevron-down" style="position:absolute; right:12px; top:10px; pointer-events:none; color:#888;"></i>
+            <div id="auRoleList" class="dropdown-list" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:1000; background:white; border:1px solid #ccc; max-height:200px; overflow-y:auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1);"></div>
+        </div>
+        <input type="hidden" id="auRole">
+      </div>
+
+      <div class="form-group">
+         <label class="form-label">Status</label>
+         <select class="form-control" id="auStatus">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+         </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-light btn-sm" onclick="closeAssignUser()">Cancel</button>
+      <button class="btn btn-primary btn-sm" onclick="saveAssignUser()">Assign</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit User Mapping Modal -->
+<div class="modal-backdrop-el" id="editMappingBackdrop" onclick="closeEditMapping()"></div>
+<div class="modal" id="editMappingModal" style="display:none;">
+  <div class="modal-dialog" style="max-width:500px;">
+    <div class="modal-header">
+      <span class="modal-title">Edit User Assignment</span>
+      <button class="close" onclick="closeEditMapping()">×</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="emId">
+      
+      <!-- 🔥 SEARCHABLE DROPDOWN: User -->
+      <div class="form-group" style="position:relative;">
+        <label class="form-label">User <span style="color:var(--danger)">*</span></label>
+        <div style="position:relative;">
+            <input type="text" class="form-control" id="emUserInput" placeholder="Search user..." autocomplete="off">
+            <i class="fa fa-chevron-down" style="position:absolute; right:12px; top:10px; pointer-events:none; color:#888;"></i>
+            <div id="emUserList" class="dropdown-list" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:1000; background:white; border:1px solid #ccc; max-height:200px; overflow-y:auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1);"></div>
+        </div>
+        <input type="hidden" id="emUser">
+      </div>
+
+      <!-- 🔥 SEARCHABLE DROPDOWN: Project -->
+      <div class="form-group" style="position:relative;">
+        <label class="form-label">Project <span style="color:var(--danger)">*</span></label>
+        <div style="position:relative;">
+            <input type="text" class="form-control" id="emProjectInput" placeholder="Search project..." autocomplete="off">
+            <i class="fa fa-chevron-down" style="position:absolute; right:12px; top:10px; pointer-events:none; color:#888;"></i>
+            <div id="emProjectList" class="dropdown-list" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:1000; background:white; border:1px solid #ccc; max-height:200px; overflow-y:auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1);"></div>
+        </div>
+        <input type="hidden" id="emProject">
+      </div>
+
+      <!-- 🔥 SEARCHABLE DROPDOWN: Role -->
+      <div class="form-group" style="position:relative;">
+        <label class="form-label">Role <span style="color:var(--danger)">*</span></label>
+        <div style="position:relative;">
+            <input type="text" class="form-control" id="emRoleInput" placeholder="Search role..." autocomplete="off">
+            <i class="fa fa-chevron-down" style="position:absolute; right:12px; top:10px; pointer-events:none; color:#888;"></i>
+            <div id="emRoleList" class="dropdown-list" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:1000; background:white; border:1px solid #ccc; max-height:200px; overflow-y:auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1);"></div>
+        </div>
+        <input type="hidden" id="emRole">
+      </div>
+
+      <div class="form-group">
+         <label class="form-label">Status</label>
+         <select class="form-control" id="emStatus">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="deleted">Deleted</option>
+         </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-light btn-sm" onclick="closeEditMapping()">Cancel</button>
+      <button class="btn btn-primary btn-sm" onclick="saveEditMapping()">Update Assignment</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/websocket_manager.js' %}"></script>
+
+<script>
+  // --- LOCAL STATE ---
+  let projects = [];
+  let userProjects = [];
+  let tenants = []; 
+  let users = [];   
+  // let roles = {};   
+
+  let roles = [];          // selected user's roles
+  let allRoles = [];       // all system roles
+
+  let editingProjId = null;
+  let projFilterQ = '', projFilterTenantId = '', projFilterStatus = 'active';
+
+  let mapFilterUserId = '';
+  let mapFilterProjectId = '';
+  let mapFilterRoleId = '';
+  let mapFilterStatus = 'active'; 
+  let editingMappingId = null;
+
+  // --- WEBSOCKET CONNECTION ---
+  const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsHost = window.location.host;
+  const wsUrl = `${wsProtocol}//${wsHost}/ws/manage/`;
+
+  document.addEventListener('DOMContentLoaded', () => {
+    wsManager.connect(wsUrl);
+
+    wsManager.on('connected', () => {
+      console.log("Connected to Projects");
+      loadTenants();
+      loadProjects();
+      loadUsers();
+      loadRoles();
+      loadUserProjects(); 
+    });
+
+    // PROJECT EVENTS
+    wsManager.on('project_created', (data) => {
+      showToast('success', 'Created', `Project ${data.projectName} created`);
+      loadProjects(); 
+    });
+    
+    wsManager.on('project_updated', (data) => {
+      console.log("WS PROJECT UPDATE:", data);
+      const idx = projects.findIndex(p => p.project_id == data.projectId);
+      if (idx !== -1) {
+        projects[idx] = {
+          ...projects[idx],
+          project_name: data.projectName ?? projects[idx].project_name,
+          tenant_id: data.tenantId ?? projects[idx].tenant_id,
+          tenant_name: data.tenantName ?? projects[idx].tenant_name,
+          location: data.location ?? projects[idx].location,
+          capacity_mw: parseFloat(data.capacityMw) || 0,
+          status: data.status ?? projects[idx].status
+        };
+        renderProjects();
+        updateStats();
+        renderMappings(); // Refresh mappings to reflect project status changes
+      } else {
+        loadProjects();
+      }
+    });
+
+    wsManager.on('projects_bulk_updated', (data) => {
+      console.log("WS BULK PROJECT UPDATE:", data);
+      loadProjects();
+    });
+
+    // USER EVENTS
+    wsManager.on('user_updated', (data) => {
+      console.log("WS USER UPDATE:", data);
+      loadUserProjects();
+      loadUsers();
+    });
+
+    // ROLE EVENTS
+    wsManager.on('role_updated', (data) => {
+      console.log("WS ROLE UPDATE:", data);
+      loadRoles();
+    });
+
+    // MAPPING EVENTS
+    wsManager.on('user_project_assigned', (data) => {
+      showToast('success', 'Assigned', `User assigned to ${data.projectName}`);
+      loadUserProjects();
+    });
+    
+    wsManager.on('user_project_updated', (data) => {
+       showToast('success', 'Updated', 'User Project Assignment updated');
+       loadUserProjects();
+    });
+  });
+  
+
+  // --- DATA FETCHING ---
+
+  async function loadTenants() {
+    try {
+      const data = await wsManager.request('listTenants');
+      tenants = data.map(t => ({
+        tenant_id: t.tenantId,
+        name: t.name,
+        status: t.status
+      }));
+      populateTenantDropdowns();
+      updateStats();
+    } catch (e) { console.error(e); }
+  }
+
+  async function loadProjects() {
+    try {
+      const data = await wsManager.request('listProjects');
+      projects = data.map(p => ({
+        project_id: p.projectId,
+        project_name: p.projectName,
+        tenant_id: p.tenantId,
+        tenant_name: p.tenantName,
+        location: p.location,
+        capacity_mw: parseFloat(p.capacityMw) || 0,
+        status: p.status
+      }));
+      renderProjects();
+      updateStats();
+    } catch (e) { console.error("Load Projects Error", e); }
+  }
+
+  async function loadUsers() {
+    try {
+      const data = await wsManager.request('listUsers');
+      users = data.map(u => ({
+        user_id: u.userId,
+        name: u.name,
+        email: u.email,
+        status: u.status 
+      }));
+      populateMappingDropdowns();
+    } catch (e) { console.error(e); }
+  }
+
+  async function loadUserRoles(userId) {
+    try {
+
+        const data = await wsManager.request('GetUserRoles', {
+            userId: parseInt(userId)
+        });
+
+        roles = data.map(r => ({
+            role_id: r.roleId,
+            name: r.roleName,
+            status: r.status
+        }));
+
+    } catch (e) {
+        console.error("Load User Roles Error", e);
+        roles = [];
+    }
+  }
+
+  async function loadRoles() {
+      try {
+        const data = await wsManager.request('listRoles');
+
+        allRoles = data.map(r => ({
+          role_id: r.roleId,
+          name: r.roleName,
+          status: r.status
+        }));
+
+        populateMappingDropdowns();
+
+      } catch (e) {
+        console.error(e);
+      }
+  }
+
+
+
+  async function loadUserProjects() {
+    try {
+      const data = await wsManager.request('listUserProjects');
+      userProjects = data.map(up => ({
+        id: up.id,
+        user_id: up.userId,
+        username: up.username,
+        project_id: up.projectId,
+        project_name: up.projectName,
+        role_id: up.roleId,
+        role_name: up.roleName,
+        status: up.status
+      }));
+      renderMappings();
+      updateStats();
+    } catch (e) { console.error("Load Mappings Error", e); }
+  }
+
+  // --- UI LOGIC ---
+
+  function populateTenantDropdowns() {
+    const filterOpts = `<option value="">All Tenants</option>` + 
+                       tenants.map(t => `<option value="${t.tenant_id}">${t.name}</option>`).join('');
+    document.getElementById('tenantFilterSelect').innerHTML = filterOpts;
+    // Initialize the combobox list (empty query)
+    renderTenantComboboxList('');
+  }
+
+  // --- SEARCHABLE COMBOBOX GENERATOR ---
+  
+  // 1. TENANT COMBOBOX (Project Modal)
+  const tenantInput = document.getElementById('prjTenantInput');
+  const tenantList = document.getElementById('tenantComboboxList');
+  const tenantHidden = document.getElementById('prjTenant');
+
+  tenantInput.addEventListener('focus', () => {
+    renderTenantComboboxList(tenantInput.value);
+    tenantList.style.display = 'block';
+  });
+  tenantInput.addEventListener('input', (e) => {
+    tenantHidden.value = ''; 
+    renderTenantComboboxList(e.target.value);
+    tenantList.style.display = 'block';
+  });
+
+  function renderTenantComboboxList(query) {
+    const q = query.toLowerCase();
+    // Filter: Exclude deleted tenants
+    const availableTenants = tenants.filter(t => 
+      t.status !== 'deleted' && 
+      t.name.toLowerCase().includes(q)
+    );
+    if (availableTenants.length === 0) {
+      tenantList.innerHTML = '<div style="padding:8px; color:#888;">No tenants found</div>';
+      return;
+    }
+    tenantList.innerHTML = availableTenants.map(t => 
+      `<div style="padding:8px; cursor:pointer;" onclick="selectTenant('${t.tenant_id}', '${t.name.replace(/'/g, "\\'")}')">
+        ${t.name}
+      </div>`
+    ).join('');
+  }
+
+  window.selectTenant = function(id, name) {
+    tenantInput.value = name;
+    tenantHidden.value = id;
+    tenantList.style.display = 'none';
+  }
+
+  // 2. ASSIGN MODAL COMBOBOXES
+  
+  // Project
+  const auProjInput = document.getElementById('auProjectInput');
+  const auProjList = document.getElementById('auProjectList');
+  const auProjHidden = document.getElementById('auProject');
+
+  auProjInput.addEventListener('focus', () => {
+    renderAuProjectList(auProjInput.value);
+    auProjList.style.display = 'block';
+  });
+  auProjInput.addEventListener('input', (e) => {
+    auProjHidden.value = ''; 
+    renderAuProjectList(e.target.value);
+    auProjList.style.display = 'block';
+  });
+
+  function renderAuProjectList(query) {
+    const q = query.toLowerCase();
+    // Filter: Exclude deleted projects
+    const filtered = projects.filter(p => p.status !== 'deleted' && p.project_name.toLowerCase().includes(q));
+    if(!filtered.length) { auProjList.innerHTML = '<div style="padding:8px;">No projects</div>'; return; }
+    auProjList.innerHTML = filtered.map(p => `<div style="padding:8px;cursor:pointer;" onclick="selectAuProject('${p.project_id}', '${p.project_name.replace(/'/g, "\\'")}')">${p.project_name}</div>`).join('');
+  }
+  window.selectAuProject = (id, name) => { auProjInput.value = name; auProjHidden.value = id; auProjList.style.display = 'none'; };
+
+  // User
+  const auUserInput = document.getElementById('auUserInput');
+  const auUserList = document.getElementById('auUserList');
+  const auUserHidden = document.getElementById('auUser');
+
+  auUserInput.addEventListener('focus', () => {
+    renderAuUserList(auUserInput.value);
+    auUserList.style.display = 'block';
+  });
+  auUserInput.addEventListener('input', (e) => {
+    auUserHidden.value = '';
+    renderAuUserList(e.target.value);
+    auUserList.style.display = 'block';
+  });
+
+  function renderAuUserList(query) {
+    const q = query.toLowerCase();
+    // Filter: Exclude deleted users
+    const filtered = users.filter(u => u.status !== 'deleted' && u.name.toLowerCase().includes(q));
+    if(!filtered.length) { auUserList.innerHTML = '<div style="padding:8px;">No users</div>'; return; }
+    auUserList.innerHTML = filtered.map(u => `<div style="padding:8px;cursor:pointer;" onclick="selectAuUser('${u.user_id}', '${u.name.replace(/'/g, "\\'")}')">${u.name}</div>`).join('');
+  }
+  // window.selectAuUser = (id, name) => { auUserInput.value = name; auUserHidden.value = id; auUserList.style.display = 'none'; };
+    window.selectAuUser = async (id, name) => {
+
+      auUserInput.value = name;
+      auUserHidden.value = id;
+      auUserList.style.display = 'none';
+
+      // Clear old selected role
+      auRoleInput.value = '';
+      auRoleHidden.value = '';
+
+      // Load selected user's roles
+      await loadUserRoles(id);
+  };
+
+
+
+  // 🔥 Role (Assign)
+  const auRoleInput = document.getElementById('auRoleInput');
+  const auRoleList = document.getElementById('auRoleList');
+  const auRoleHidden = document.getElementById('auRole');
+
+  auRoleInput.addEventListener('focus', () => {
+
+        if (!auUserHidden.value) {
+        showToast('warning', 'Required', 'Please select user first');
+        return;
+       }
+
+    renderAuRoleList(auRoleInput.value);
+    auRoleList.style.display = 'block';
+  });
+  auRoleInput.addEventListener('input', (e) => {
+    auRoleHidden.value = '';
+    renderAuRoleList(e.target.value);
+    auRoleList.style.display = 'block';
+  });
+
+  function renderAuRoleList(query) {
+    const q = query.toLowerCase();
+    // Filter: Exclude deleted roles
+    const filtered = roles.filter(r => r.status !== 'deleted' && r.name.toLowerCase().includes(q));
+    if(!filtered.length) { auRoleList.innerHTML = '<div style="padding:8px;">No roles</div>'; return; }
+    auRoleList.innerHTML = filtered.map(r => `<div style="padding:8px;cursor:pointer;" onclick="selectAuRole('${r.role_id}', '${r.name.replace(/'/g, "\\'")}')">${r.name}</div>`).join('');
+  }
+  window.selectAuRole = (id, name) => { auRoleInput.value = name; auRoleHidden.value = id; auRoleList.style.display = 'none'; };
+
+
+  // 3. EDIT MAPPING COMBOBOXES (User, Project, Role)
+
+  // User
+  const emUserInput = document.getElementById('emUserInput');
+  const emUserList = document.getElementById('emUserList');
+  const emUserHidden = document.getElementById('emUser');
+
+  emUserInput.addEventListener('focus', () => {
+    renderEmUserList(emUserInput.value);
+    emUserList.style.display = 'block';
+  });
+  emUserInput.addEventListener('input', (e) => {
+    emUserHidden.value = ''; 
+    renderEmUserList(e.target.value);
+    emUserList.style.display = 'block';
+  });
+
+  function renderEmUserList(query) {
+    const q = query.toLowerCase();
+    // Filter: Exclude deleted users
+    const filtered = users.filter(u => u.status !== 'deleted' && u.name.toLowerCase().includes(q));
+    if(!filtered.length) { emUserList.innerHTML = '<div style="padding:8px;">No users</div>'; return; }
+    emUserList.innerHTML = filtered.map(u => `<div style="padding:8px;cursor:pointer;" onclick="selectEmUser('${u.user_id}', '${u.name.replace(/'/g, "\\'")}')">${u.name}</div>`).join('');
+  }
+  
+    window.selectEmUser = async (id, name) => {
+
+      emUserInput.value = name;
+      emUserHidden.value = id;
+      emUserList.style.display = 'none';
+
+      // Clear previous role
+      emRoleInput.value = '';
+      emRoleHidden.value = '';
+
+      // Load roles for selected user
+      await loadUserRoles(id);
+  };
+  // window.selectEmUser = (id, name) => { emUserInput.value = name; emUserHidden.value = id; emUserList.style.display = 'none'; };
+
+  // Project
+  const emProjectInput = document.getElementById('emProjectInput');
+  const emProjectList = document.getElementById('emProjectList');
+  const emProjectHidden = document.getElementById('emProject');
+
+  emProjectInput.addEventListener('focus', () => {
+    renderEmProjectList(emProjectInput.value);
+    emProjectList.style.display = 'block';
+  });
+  emProjectInput.addEventListener('input', (e) => {
+    emProjectHidden.value = '';
+    renderEmProjectList(e.target.value);
+    emProjectList.style.display = 'block';
+  });
+
+  function renderEmProjectList(query) {
+    const q = query.toLowerCase();
+    // Filter: Exclude deleted projects
+    const filtered = projects.filter(p => p.status !== 'deleted' && p.project_name.toLowerCase().includes(q));
+    if(!filtered.length) { emProjectList.innerHTML = '<div style="padding:8px;">No projects</div>'; return; }
+    emProjectList.innerHTML = filtered.map(p => `<div style="padding:8px;cursor:pointer;" onclick="selectEmProject('${p.project_id}', '${p.project_name.replace(/'/g, "\\'")}')">${p.project_name}</div>`).join('');
+  }
+  window.selectEmProject = (id, name) => { emProjectInput.value = name; emProjectHidden.value = id; emProjectList.style.display = 'none'; };
+
+  // 🔥 Role (Edit)
+  const emRoleInput = document.getElementById('emRoleInput');
+  const emRoleList = document.getElementById('emRoleList');
+  const emRoleHidden = document.getElementById('emRole');
+
+  emRoleInput.addEventListener('focus', () => {
+    renderEmRoleList(emRoleInput.value);
+    emRoleList.style.display = 'block';
+  });
+  emRoleInput.addEventListener('input', (e) => {
+    emRoleHidden.value = '';
+    renderEmRoleList(e.target.value);
+    emRoleList.style.display = 'block';
+  });
+
+  function renderEmRoleList(query) {
+    const q = query.toLowerCase();
+    // Filter: Exclude deleted roles
+    const filtered = roles.filter(r => r.status !== 'deleted' && r.name.toLowerCase().includes(q));
+    if(!filtered.length) { emRoleList.innerHTML = '<div style="padding:8px;">No roles</div>'; return; }
+    emRoleList.innerHTML = filtered.map(r => `<div style="padding:8px;cursor:pointer;" onclick="selectEmRole('${r.role_id}', '${r.name.replace(/'/g, "\\'")}')">${r.name}</div>`).join('');
+  }
+  window.selectEmRole = (id, name) => { emRoleInput.value = name; emRoleHidden.value = id; emRoleList.style.display = 'none'; };
+
+
+  // --- GLOBAL CLICK TO CLOSE DROPDOWNS ---
+  document.addEventListener('click', (e) => {
+    if (!document.getElementById('tenantCombobox')?.contains(e.target)) tenantList.style.display = 'none';
+    if (!document.getElementById('auProjectInput')?.parentElement.contains(e.target)) auProjList.style.display = 'none';
+    if (!document.getElementById('auUserInput')?.parentElement.contains(e.target)) auUserList.style.display = 'none';
+    if (!document.getElementById('auRoleInput')?.parentElement.contains(e.target)) auRoleList.style.display = 'none';
+    
+    // Edit Mapping Dropdowns
+    if (!document.getElementById('emUserInput')?.parentElement.contains(e.target)) emUserList.style.display = 'none';
+    if (!document.getElementById('emProjectInput')?.parentElement.contains(e.target)) emProjectList.style.display = 'none';
+    if (!document.getElementById('emRoleInput')?.parentElement.contains(e.target)) emRoleList.style.display = 'none';
+  });
+
+  // --- STANDARD DROPDOWNS (Filters) ---
+  function populateMappingDropdowns() {
+    const activeUsers = users.filter(u => u.status !== 'deleted');
+    const userOpts = `<option value="">All Users</option>` + activeUsers.map(u => `<option value="${u.user_id}">${u.name}</option>`).join('');
+    document.getElementById('mapUserFilter').innerHTML = userOpts;
+
+    const activeProjects = projects.filter(p => p.status !== 'deleted');
+    const projOpts = `<option value="">All Projects</option>` + activeProjects.map(p => `<option value="${p.project_id}">${p.project_name}</option>`).join('');
+    document.getElementById('mapProjectFilter').innerHTML = projOpts;
+
+    // 🔥 Filter Roles: Exclude Deleted
+    // const activeRoles = roles.filter(r => r.status !== 'deleted');
+    const activeRoles = allRoles.filter(r => r.status !== 'deleted');
+    const roleOpts = `<option value="">All Roles</option>` + activeRoles.map(r => `<option value="${r.role_id}">${r.name}</option>`).join('');
+    document.getElementById('mapRoleFilter').innerHTML = roleOpts;
+  }
+
+  function renderProjects() {
+    let filtered = projects.filter(p => {
+      const q = projFilterQ.toLowerCase();
+      const statusMatch = projFilterStatus === 'all' || p.status === projFilterStatus;
+      const tenantMatch = !projFilterTenantId || p.tenant_id == projFilterTenantId;
+      const textMatch = p.project_name.toLowerCase().includes(q) || 
+                        (p.location && p.location.toLowerCase().includes(q));
+      return statusMatch && tenantMatch && textMatch;
+    });
+
+    const tbody = document.getElementById('projectTbody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted)">No projects found</td></tr>';
+      document.getElementById('projectPagInfo').textContent = 'Showing 0 projects';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map((p, i) => {
+      let statusBadge = '';
+      if(p.status === 'active') statusBadge = '<span class="badge badge-success">Active</span>';
+      else if(p.status === 'inactive') statusBadge = '<span class="badge badge-warning">Inactive</span>';
+      else if(p.status === 'deleted') statusBadge = '<span class="badge badge-danger">Deleted</span>';
+      else statusBadge = `<span class="badge badge-secondary">${p.status}</span>`;
+
+      const deleteBtnStyle = p.status === 'deleted' ? 'display:none;' : '';
+      
+      return `
+      <tr>
+        <td>${i + 1}</td>
+        <td><strong>${p.project_name}</strong></td>
+        <td><span class="badge badge-light text-primary" style="font-weight:600">${p.tenant_name}</span></td>
+        <td>${p.location || '-'}</td>
+        <td>${p.capacity_mw.toFixed(2)}</td>
+        <td>${statusBadge}</td>
+        <td>
+          <div class="action-btns">
+            <button class="btn btn-sm btn-outline-secondary" onclick="openEditProject(${p.project_id})"><i class="fa fa-pen"></i></button>
+            <button class="btn btn-sm btn-outline-danger" onclick="deleteProject(${p.project_id})" style="${deleteBtnStyle}"><i class="fa fa-trash"></i></button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('projectPagInfo').textContent = `Showing ${filtered.length} of ${projects.length} projects`;
+  }
+
+  function renderMappings() {
+    const tbody = document.getElementById('mappingTbody');
+    
+    let filtered = userProjects.filter(m => {
+        let statusMatch = false;
+        if (mapFilterStatus === 'all') {
+            statusMatch = true;
+        } else {
+            statusMatch = m.status === mapFilterStatus;
+        }
+        const userMatch = !mapFilterUserId || m.user_id == mapFilterUserId;
+        const projectMatch = !mapFilterProjectId || m.project_id == mapFilterProjectId;
+        const roleMatch = !mapFilterRoleId || m.role_id == mapFilterRoleId;
+        return statusMatch && userMatch && projectMatch && roleMatch;
+    });
+    
+    if(!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted)">No mappings found matching filters</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = filtered.map((m, i) => {
+        let displayBadge = '';
+        if(m.status === 'deleted') {
+            displayBadge = '<span class="badge badge-danger">Deleted</span>';
+        } else if (m.status === 'active') {
+            displayBadge = '<span class="badge badge-success">Active</span>';
+        } else {
+            displayBadge = '<span class="badge badge-warning">Inactive</span>';
+        }
+        const deleteBtnStyle = m.status === 'deleted' ? 'display:none;' : '';
+        
+        return `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${m.username}</td>
+        <td>${m.project_name}</td>
+        <td><span class="badge badge-primary">${m.role_name}</span></td>
+        <td>${displayBadge}</td>
+        <td>
+           <div class="action-btns">
+              <button class="btn btn-sm btn-outline-secondary" onclick="openEditMapping(${m.id})"><i class="fa fa-pen"></i></button>
+              <button class="btn btn-sm btn-outline-danger" onclick="deleteMapping(${m.id})" style="${deleteBtnStyle}"><i class="fa fa-trash"></i></button>
+           </div>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  function updateStats() {
+    document.getElementById('statTotal').textContent = projects.length;
+    const activeCount = projects.filter(p => p.status === 'active').length;
+    const inactiveCount = projects.filter(p => p.status === 'inactive').length;
+    const deletedCount = projects.filter(p => p.status === 'deleted').length;
+    
+    document.getElementById('statActive').textContent = activeCount;
+    document.getElementById('statInactive').textContent = inactiveCount;
+    document.getElementById('statDeleted').textContent = deletedCount;
+  }
+
+  // --- CRUD ACTIONS ---
+
+  function openAddProject() {
+    editingProjId = null;
+    tenantInput.value = '';
+    tenantHidden.value = '';
+    document.getElementById('projectModalTitle').textContent = 'Add Project';
+    document.getElementById('prjName').value = '';
+    document.getElementById('prjLocation').value = '';
+    document.getElementById('prjCapacity').value = '';
+    document.getElementById('prjStatus').value = 'active';
+    enableProjectFields(true);
+    document.getElementById('projectModal').style.display = 'flex';
+    document.getElementById('projectBackdrop').classList.add('show');
+  }
+
+  async function openEditProject(id) {
+    const p = projects.find(x => x.project_id === id);
+    if (!p) return;
+    editingProjId = id;
+    document.getElementById('projectModalTitle').textContent = 'Edit Project';
+    tenantInput.value = p.tenant_name;
+    tenantHidden.value = p.tenant_id;
+    document.getElementById('prjName').value = p.project_name;
+    document.getElementById('prjLocation').value = p.location || '';
+    document.getElementById('prjCapacity').value = p.capacity_mw;
+    
+    const statusSelect = document.getElementById('prjStatus');
+    statusSelect.innerHTML = `
+        <option value="active">Active</option>
+        <option value="inactive">Inactive</option>
+        <option value="deleted">Deleted</option>
+    `;
+    statusSelect.value = p.status;
+
+    if (p.status === 'deleted') {
+        enableProjectFields(false); 
+        statusSelect.disabled = false;
+        statusSelect.style.backgroundColor = '';
+    } else {
+        enableProjectFields(true);
+    }
+    document.getElementById('projectModal').style.display = 'flex';
+    document.getElementById('projectBackdrop').classList.add('show');
+  }
+
+  function enableProjectFields(enable) {
+      const fields = ['prjTenantInput', 'prjName', 'prjLocation', 'prjCapacity'];
+      fields.forEach(id => {
+          const el = document.getElementById(id);
+          el.disabled = !enable;
+          if (!enable) {
+              el.style.backgroundColor = 'var(--surface-soft)';
+              el.style.cursor = 'not-allowed';
+              el.parentElement.style.opacity = '0.7';
+          } else {
+              el.style.backgroundColor = '';
+              el.style.cursor = '';
+              el.parentElement.style.opacity = '1';
+          }
+      });
+  }
+
+  function closeProjectModal() {
+    document.getElementById('projectModal').style.display = 'none';
+    document.getElementById('projectBackdrop').classList.remove('show');
+    editingProjId = null;
+  }
+
+  async function saveProject() {
+    const tenantId = document.getElementById('prjTenant').value;
+    const projectName = document.getElementById('prjName').value.trim();
+    const location = document.getElementById('prjLocation').value.trim();
+    const capacityMw = parseFloat(document.getElementById('prjCapacity').value) || 0;
+    const status = document.getElementById('prjStatus').value;
+
+    if (!tenantId) {
+      showToast('warning', 'Required', 'Please select a Tenant');
+      return;
+    }
+    if (!projectName) {
+      showToast('warning', 'Required', 'Project Name is required');
+      return;
+    }
+
+    const btn = document.querySelector('#projectModal .btn-primary');
+    const originalText = btn.textContent;
+    btn.textContent = 'Saving...';
+    btn.disabled = true;
+
+    try {
+      const payload = {
+        tenantId: parseInt(tenantId),
+        projectName: projectName,
+        location: location,
+        capacityMw: capacityMw,
+        status: status
+      };
+
+      if (editingProjId) {
+        payload.projectId = editingProjId;
+        await wsManager.request('updateProject', payload);
+        showToast('success', 'Updated', 'Project updated successfully');
+      } else {
+        await wsManager.request('createProject', payload);
+        showToast('success', 'Created', 'Project created successfully');
+      }
+      closeProjectModal();
+    } catch (error) {
+      showToast('danger', 'Error', error);
+    } finally {
+      btn.textContent = originalText;
+      btn.disabled = false;
+    }
+  }
+
+  async function deleteProject(id) {
+    if(!confirm("Are you sure you want to delete this project?")) return;
+    try {
+      await wsManager.request('updateProject', {
+        projectId: id,
+        status: 'deleted'
+      });
+      
+      const idx = projects.findIndex(p => p.project_id === id);
+      if(idx !== -1) {
+          projects[idx].status = 'deleted';
+          renderProjects();
+          updateStats();
+      }
+      showToast('info', 'Deleted', 'Project marked as deleted');
+    } catch (e) {
+      showToast('danger', 'Error', 'Failed to delete project');
+    }
+  }
+
+  // --- ASSIGNMENT LOGIC ---
+
+  function openAssignUser() {
+    // Reset Inputs
+    auProjInput.value = ''; auProjHidden.value = '';
+    auUserInput.value = ''; auUserHidden.value = '';
+    auRoleInput.value = ''; auRoleHidden.value = '';
+    document.getElementById('auStatus').value = 'active';
+    
+    document.getElementById('assignUserModal').style.display = 'flex';
+    document.getElementById('assignUserBackdrop').classList.add('show');
+  }
+
+  function closeAssignUser() {
+    document.getElementById('assignUserModal').style.display = 'none';
+    document.getElementById('assignUserBackdrop').classList.remove('show');
+  }
+
+  async function saveAssignUser() {
+    const projectId = parseInt(document.getElementById('auProject').value);
+    const userId = parseInt(document.getElementById('auUser').value);
+    const roleId = parseInt(document.getElementById('auRole').value);
+    const status = document.getElementById('auStatus').value;
+
+    if (!projectId || !userId || !roleId) {
+      showToast('danger', 'Error', 'Please select Project, User, and Role');
+      return;
+    }
+
+    try {
+      await wsManager.request('assignProjectToUser', {
+        projectId: projectId,
+        userId: userId,
+        roleId: roleId,
+        status: status
+      });
+      showToast('success', 'Success', 'User assigned successfully');
+      closeAssignUser();
+    } catch (e) {
+      showToast('danger', 'Error', e);
+    }
+  }
+
+  async function openEditMapping(id) {
+    const m = userProjects.find(x => x.id === id);
+    if(!m) return;
+
+    editingMappingId = id;
+    document.getElementById('emId').value = m.id;
+    
+    // Set Searchable Dropdown Values
+    emUserInput.value = m.username;
+    emUserHidden.value = m.user_id;
+    
+    emProjectInput.value = m.project_name;
+    emProjectHidden.value = m.project_id;
+
+    // Load this user's roles first
+    await loadUserRoles(m.user_id);
+    
+    emRoleInput.value = m.role_name;
+    emRoleHidden.value = m.role_id;
+
+    const statusSelect = document.getElementById('emStatus');
+    statusSelect.innerHTML = `<option value="active">Active</option><option value="inactive">Inactive</option><option value="deleted">Deleted</option>`;
+    statusSelect.value = m.status;
+
+    const userObj = users.find(u => u.user_id === m.user_id);
+    const projectObj = projects.find(p => p.project_id === m.project_id);
+    // const roleObj = roles.find(r => r.role_id === m.role_id); // Get Role Object
+    const roleObj = allRoles.find(r => r.role_id === m.role_id);
+    const saveBtn = document.querySelector('#editMappingModal .btn-primary');
+
+    // Enable all inputs by default
+    emUserInput.disabled = false;
+    emProjectInput.disabled = false;
+    emRoleInput.disabled = false;
+    statusSelect.disabled = false;
+    saveBtn.disabled = false;
+    
+    emUserInput.style.backgroundColor = '';
+    emProjectInput.style.backgroundColor = '';
+    emRoleInput.style.backgroundColor = '';
+    statusSelect.style.backgroundColor = '';
+
+    // Constraints Logic
+    if (m.status === 'deleted') {
+        emUserInput.disabled = true;
+        emProjectInput.disabled = true;
+        emRoleInput.disabled = true;
+        saveBtn.disabled = true;
+        
+        emUserInput.style.backgroundColor = 'var(--surface-soft)';
+        emProjectInput.style.backgroundColor = 'var(--surface-soft)';
+        emRoleInput.style.backgroundColor = 'var(--surface-soft)';
+        
+        statusSelect.disabled = false; // Allow restoration
+        statusSelect.style.backgroundColor = '';
+    } else if ((userObj && userObj.status === 'inactive') || (projectObj && projectObj.status === 'inactive') || (roleObj && roleObj.status === 'inactive')) {
+        statusSelect.disabled = true;
+        statusSelect.style.backgroundColor = 'var(--surface-soft)';
+    } else if ((userObj && userObj.status === 'deleted') || (projectObj && projectObj.status === 'deleted') || (roleObj && roleObj.status === 'deleted')) {
+        statusSelect.value = 'deleted';
+        statusSelect.disabled = true;
+        emUserInput.disabled = true;
+        emProjectInput.disabled = true;
+        emRoleInput.disabled = true;
+        saveBtn.disabled = true;
+        statusSelect.style.backgroundColor = 'var(--surface-soft)';
+        emUserInput.style.backgroundColor = 'var(--surface-soft)';
+        emProjectInput.style.backgroundColor = 'var(--surface-soft)';
+        emRoleInput.style.backgroundColor = 'var(--surface-soft)';
+    }
+
+    document.getElementById('editMappingModal').style.display = 'flex';
+    document.getElementById('editMappingBackdrop').classList.add('show');
+  }
+
+  function closeEditMapping() {
+    document.getElementById('editMappingModal').style.display = 'none';
+    document.getElementById('editMappingBackdrop').classList.remove('show');
+    editingMappingId = null;
+  }
+
+  async function saveEditMapping() {
+    const id = editingMappingId;
+    const userId = parseInt(document.getElementById('emUser').value);
+    const projectId = parseInt(document.getElementById('emProject').value);
+    const roleId = parseInt(document.getElementById('emRole').value);
+    const status = document.getElementById('emStatus').value;
+
+    try {
+      await wsManager.request('updateUserProject', {
+        id: id,
+        userId: userId,
+        projectId: projectId,
+        roleId: roleId,
+        status: status
+      });
+      showToast('success', 'Updated', 'Mapping updated successfully');
+      closeEditMapping();
+    } catch (e) {
+      showToast('danger', 'Error', e);
+    }
+  }
+
+  async function deleteMapping(id) {
+    if(!confirm("Remove this assignment?")) return;
+    
+    try {
+      await wsManager.request('updateUserProject', {
+        id: id,
+        status: 'deleted'
+      });
+      
+      const idx = userProjects.findIndex(x => x.id === id);
+      if(idx !== -1) {
+          userProjects[idx].status = 'deleted';
+          renderMappings();
+          updateStats();
+      }
+      showToast('info', 'Removed', 'Assignment marked as deleted');
+    } catch (e) {
+      showToast('danger', 'Error', e);
+    }
+  }
+
+  // --- FILTERING ---
+  function searchProjects(v) { projFilterQ = v; renderProjects(); }
+  function filterProjectTenant(v) { projFilterTenantId = v; renderProjects(); }
+  function filterProjectStatus(v) { projFilterStatus = v; renderProjects(); }
+  
+  function filterMappingUser(v) { mapFilterUserId = v; renderMappings(); }
+  function filterMappingProject(v) { mapFilterProjectId = v; renderMappings(); }
+  function filterMappingRole(v) { mapFilterRoleId = v; renderMappings(); }
+  function filterMappingStatus(v) { mapFilterStatus = v; renderMappings(); }
+</script>
+{% endblock %}
